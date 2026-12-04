@@ -9,6 +9,7 @@
     matchAttachments,
     planImport,
     runImport,
+    suggestedFolder,
     type AttachmentMatch,
     type ImportFile,
     type ImportPlan,
@@ -58,6 +59,27 @@
   // the same directory as the document.
   let candidates = $state<{ name: string; file: File }[]>([]);
   let plan = $state<ImportPlan | null>(null);
+  /**
+   * Where documents that name no folder are filed; empty leaves them Unfiled.
+   * Pre-filled with the picked directory's name for a flat export — HackMD's
+   * is one directory of notes with no folder key anywhere — and left empty
+   * for anything that names folders itself, so an ark export's unfiled
+   * documents stay unfiled.
+   */
+  let defaultFolder = $state('');
+  /**
+   * Leave out notes titled "Untitled" with a blank body. On by default: a
+   * HackMD export carries dozens of them and nobody wants them archived.
+   */
+  let ignoreEmpty = $state(true);
+  let folderless = $derived(plan ? plan.create.filter((d) => !d.namedFolder).length : 0);
+
+  function replan() {
+    plan = planImport(mdFiles, [...store.byOriginal.values()], tree.folders, {
+      defaultFolder,
+      ignoreEmptyUntitled: ignoreEmpty,
+    });
+  }
   /**
    * Reading the picked files is itself a phase with a duration — 1406 markdown
    * files out of the reference archive's 4251 — and it used to be an invisible
@@ -168,7 +190,12 @@
       readSkipped = skipped;
       allReadsFailed = failed.length > 0 && read.length === 0;
       candidates = rest.map((f) => ({ name: f.webkitRelativePath || f.name, file: f }));
-      plan = planImport(mdFiles, [...store.byOriginal.values()], tree.folders);
+      defaultFolder = suggestedFolder(
+        planImport(mdFiles, [...store.byOriginal.values()], tree.folders, {
+          ignoreEmptyUntitled: ignoreEmpty,
+        }),
+      );
+      replan();
     } catch (e) {
       chooseError = String(e);
     } finally {
@@ -280,7 +307,9 @@
      was the first thing a shared header made redundant. -->
 <section>
   <p>
-    Import <code>.md</code> files with YAML front matter. Pick the whole export folder — any
+    Import <code>.md</code> files with YAML front matter — an ark export, or the unzipped
+    folder of a HackMD export. Tags and any other front matter are kept with each document.
+    Pick the whole export folder — any
     attachment files named in the front matter are picked up along with it — or pick individual
     files, which is the way to import one document or to narrow down a folder that will not
     import.
@@ -375,6 +404,27 @@
         </ul>
       </details>
     {/if}
+    {#if plan.emptyUntitled.length > 0}
+      <label class="ignore-empty">
+        <input type="checkbox" bind:checked={ignoreEmpty} onchange={replan} disabled={running} />
+        Ignore {plan.emptyUntitled.length} empty "Untitled" document(s)
+      </label>
+    {/if}
+    {#if folderless > 0}
+      <label class="default-folder">
+        <span>
+          {folderless} document(s) name no folder. File them into (leave empty for Unfiled):
+        </span>
+        <input
+          type="text"
+          class="default-folder-input"
+          bind:value={defaultFolder}
+          oninput={replan}
+          disabled={running}
+          placeholder="Unfiled"
+        />
+      </label>
+    {/if}
     <button onclick={go} disabled={running || plan.create.length === 0}>
       {#if !running}
         Import
@@ -428,8 +478,10 @@
   /* The first paragraph's own top margin doubled the header's padding. */
   section > p:first-child { margin-top: 0; }
   .pickers { display: flex; flex-direction: column; gap: 0.5rem; }
-  .pickers label { display: flex; flex-direction: column; gap: 0.15rem; }
-  .pickers span { font-size: 0.85rem; color: #57534e; }
+  .pickers label, .default-folder { display: flex; flex-direction: column; gap: 0.15rem; }
+  .pickers span, .default-folder span { font-size: 0.85rem; color: #57534e; }
+  .default-folder { margin-bottom: 0.75rem; max-width: 24rem; }
+  .ignore-empty { display: block; margin-bottom: 0.75rem; }
   .summary, .result, .failed-list { list-style: none; padding: 0; }
   .failed { color: #b91c1c; font-weight: bold; }
   .reading { color: #57534e; }

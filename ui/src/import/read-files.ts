@@ -158,7 +158,8 @@ export async function readTextFiles(
     try {
       const text = await withReadRetry(() => file.text());
       consecutiveFailures = 0;
-      return { name, text };
+      const read: ImportFile = { name, text, lastModified: file.lastModified };
+      return read;
     } catch (error) {
       failed.push({ name, error: String(error) });
       if (++consecutiveFailures >= CIRCUIT_BREAK_AFTER) stoppedEarly = true;

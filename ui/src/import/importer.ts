@@ -11,6 +11,57 @@ import { readFileBytes, withReadRetry } from './read-files';
 export interface ImportFile {
   name: string;
   text: string;
+  /** The file's modification time (ms), the date of last resort. */
+  lastModified?: number;
+}
+
+/**
+ * Front-matter keys the importer turns into something else (title, date,
+ * filing, attachments, import id) or that describe an export rather than the
+ * document. Every OTHER key is kept as document metadata, which is what lets
+ * an export this tool was not written for — HackMD's `tags`, say — arrive
+ * with everything it carried.
+ */
+const CONSUMED = new Set([
+  'title',
+  'date',
+  'meeting_date',
+  'folder',
+  'committee',
+  'attachments',
+  'drupal_node',
+  'import_id',
+  'prior_versions',
+]);
+
+/** Mirrors MAX_META_BYTES in the integrity zome. */
+const MAX_META_BYTES = 8 * 1024;
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+
+/**
+ * The front-matter keys to keep, in order, stopping short of the DNA's
+ * metadata limit: one oversized stray key must cost that key, not the
+ * document (an invalid create stops the whole import).
+ */
+function extraMeta(meta: Record<string, string>, reserved: number): Record<string, string> {
+  const out: Record<string, string> = {};
+  let used = reserved;
+  for (const [k, v] of Object.entries(meta)) {
+    if (CONSUMED.has(k) || !k) continue;
+    const size = bytes(k) + bytes(v);
+    if (used + size > MAX_META_BYTES) continue;
+    used += size;
+    out[k] = v;
+  }
+  return out;
+}
+
+/** YYYY-MM-DD in local time, which is the day the file's owner saw. */
+function isoDay(ms: number | undefined): string {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export interface PlannedDoc {
@@ -30,6 +81,10 @@ export interface PlannedDoc {
   import_id: string;
   body: string;
   attachments: string[];
+  /** Front matter the importer does not interpret, kept as metadata (tags…). */
+  meta: Record<string, string>;
+  /** Whether the file itself named a folder, as opposed to being given one. */
+  namedFolder: boolean;
 }
 
 export interface ImportPlan {
@@ -37,6 +92,23 @@ export interface ImportPlan {
   skipped: { name: string; import_id: string }[];
   /** Folder PATHS that do not exist yet; runImport creates each segment. */
   newFolders: string[];
+  /**
+   * New files titled "Untitled" with a blank body — notes that were opened
+   * and never written in, which a HackMD export includes all the same. Always
+   * listed; left out of `create` only under `ignoreEmptyUntitled`.
+   */
+  emptyUntitled: { name: string }[];
+}
+
+export interface PlanOptions {
+  /**
+   * Where documents that name no folder go; empty leaves them unfiled. For a
+   * flat export (HackMD: one directory, no folder key anywhere) — see
+   * `suggestedFolder`.
+   */
+  defaultFolder?: string;
+  /** Leave empty "Untitled" notes out of the import. */
+  ignoreEmptyUntitled?: boolean;
 }
 
 /**
@@ -84,6 +156,7 @@ export function planImport(
   files: ImportFile[],
   existing: DocumentSummary[],
   folders: Folder[],
+  { defaultFolder = '', ignoreEmptyUntitled = false }: PlanOptions = {},
 ): ImportPlan {
   const known = new Set(
     existing.map((doc) => doc.meta.import_id).filter((id): id is string => Boolean(id)),
@@ -93,6 +166,7 @@ export function planImport(
   const create: PlannedDoc[] = [];
   const skipped: { name: string; import_id: string }[] = [];
   const newFolders: string[] = [];
+  const emptyUntitled: { name: string }[] = [];
   const seen = new Set<string>();
 
   for (const file of files) {
@@ -105,6 +179,11 @@ export function planImport(
     }
     seen.add(import_id);
 
+    if (!body.trim() && /^untitled$/i.test((meta.title ?? '').trim())) {
+      emptyUntitled.push({ name: file.name });
+      if (ignoreEmptyUntitled) continue;
+    }
+
     // `folder` is what ark's own export writes (a full path); `committee` is
     // what the Drupal export carries (one root folder). Either way this is a
     // path, and one with no separator is a root folder.
@@ -114,14 +193,27 @@ export function planImport(
     // Export omits `folder:` for exactly these documents, so inventing a folder
     // here would mean a round trip through export and back silently files every
     // unfiled document.
-    const path = meta.folder || meta.committee || '';
+    const named = meta.folder || meta.committee || '';
+    const path = named || defaultFolder.trim();
     if (path && !resolvePath(byPath, path) && !newFolders.includes(path)) newFolders.push(path);
+
+    const title = meta.title || baseOf(file.name).replace(/\.md$/i, '');
+    // A file with no date key at all (HackMD) is dated by its modification
+    // time. One whose date is present but empty stays undated: that is what
+    // ark's own export writes for an undated document.
+    const date =
+      meta.meeting_date ||
+      meta.date ||
+      ('date' in meta || 'meeting_date' in meta ? '' : isoDay(file.lastModified));
+    const reserved = bytes(`title${title}date${date}import_id${import_id}`);
 
     create.push({
       name: file.name,
-      title: meta.title || file.name.replace(/\.md$/i, ''),
-      date: meta.meeting_date || meta.date || '',
+      title,
+      date,
       folderPath: path,
+      namedFolder: Boolean(named),
+      meta: extraMeta(meta, reserved),
       import_id,
       body,
       attachments: (meta.attachments ?? '')
@@ -131,7 +223,21 @@ export function planImport(
     });
   }
 
-  return { create, skipped, newFolders };
+  return { create, skipped, newFolders, emptyUntitled };
+}
+
+/**
+ * The folder to offer for a flat export: the directory the user picked, when
+ * not one document names a folder of its own. Anything else — a single
+ * document that does, or files picked individually — suggests nothing, so an
+ * ark export's deliberately unfiled documents stay unfiled on the way back in.
+ */
+export function suggestedFolder(plan: ImportPlan): string {
+  if (plan.create.length === 0 || plan.create.some((doc) => doc.namedFolder)) return '';
+  const tops = new Set(
+    plan.create.map((doc) => (doc.name.includes('/') ? doc.name.split('/')[0] : '')),
+  );
+  return tops.size === 1 ? [...tops][0] : '';
 }
 
 export interface AttachmentMatch {
@@ -243,6 +349,7 @@ export async function runImport(
     const original = await deps.ark.createDocument({
       body: planned.body,
       meta: {
+        ...planned.meta,
         title: planned.title,
         date: planned.date,
         import_id: planned.import_id,

@@ -4,6 +4,7 @@ import type { DocumentSummary, Folder } from '../types';
 import { descendantIds } from '../tree/paths';
 import { matchesParsed, parseQuery, type ParsedQuery } from './query';
 import { snippet, type Snippet } from './snippet';
+import { tagKey, tagsOf } from './tags';
 
 export interface SearchFilters {
   folderId: string | null;
@@ -11,6 +12,11 @@ export interface SearchFilters {
   from: string | null;
   to: string | null;
   author: string | null;
+  /**
+   * Tag keys (lower-cased, see `tagKey`). A document must carry every one:
+   * each tag picked narrows the results further.
+   */
+  tags?: string[];
   includeTrashed: boolean;
   /**
    * How far the search may reach past what was actually typed. Not a
@@ -105,7 +111,15 @@ interface IndexedDoc {
   id: string;
   title: string;
   body: string;
+  tags: string;
   attachment_text: string;
+}
+
+/** Everything a query is matched against, for the checks MiniSearch cannot do. */
+function haystackOf(doc: DocumentSummary, attachments: { text: string }[]): string {
+  return [doc.meta.title ?? '', doc.meta.tags ?? '', doc.body, ...attachments.map((a) => a.text)].join(
+    '\n',
+  );
 }
 
 /**
@@ -115,13 +129,13 @@ interface IndexedDoc {
  */
 export class ArkIndex {
   private mini = new MiniSearch<IndexedDoc>({
-    fields: ['title', 'body', 'attachment_text'],
+    fields: ['title', 'tags', 'body', 'attachment_text'],
     storeFields: ['title'],
     // No `fuzzy` here. Fuzziness is not a property of the index, it is a
     // deliberate second attempt made only when the exact search came up
     // empty — see `search`. Left on as a default it makes every ordinary
     // query answer with words the user did not type.
-    searchOptions: { boost: { title: 4, body: 1, attachment_text: 0.5 }, prefix: true },
+    searchOptions: { boost: { title: 4, tags: 2, body: 1, attachment_text: 0.5 }, prefix: true },
   });
 
   private docs = new Map<string, DocumentSummary>();
@@ -139,6 +153,7 @@ export class ArkIndex {
       id,
       title: doc.meta.title ?? '',
       body: doc.body,
+      tags: doc.meta.tags ?? '',
       attachment_text: (this.attachments.get(id) ?? []).map((a) => a.text).join('\n'),
     };
   }
@@ -163,7 +178,7 @@ export class ArkIndex {
    * an overlapping re-page); it has to leave the index exactly as one pass
    * would.
    *
-   * Only `title` and `body` are compared because only they and the
+   * Only `title`, `tags` and `body` are compared because only they and the
    * attachment text are indexed, and attachment text cannot change here —
    * `setAttachmentText`/`removeAttachmentText` change it, and they re-index
    * unconditionally. Everything else on a summary (date, author, `latest`)
@@ -176,7 +191,8 @@ export class ArkIndex {
     if (
       previous &&
       previous.body === doc.body &&
-      (previous.meta.title ?? '') === (doc.meta.title ?? '')
+      (previous.meta.title ?? '') === (doc.meta.title ?? '') &&
+      (previous.meta.tags ?? '') === (doc.meta.tags ?? '')
     ) {
       return;
     }
@@ -251,6 +267,10 @@ export class ArkIndex {
     if (filters.from && date < filters.from) return false;
     if (filters.to && date > filters.to) return false;
     if (filters.author && encodeHashToBase64(doc.author) !== filters.author) return false;
+    if (filters.tags?.length) {
+      const have = new Set(tagsOf(doc.meta).map(tagKey));
+      if (!filters.tags.every((t) => have.has(t))) return false;
+    }
     return true;
   }
 
@@ -265,7 +285,7 @@ export class ArkIndex {
       combineWith: parsed.combineWith,
       prefix: true,
       fuzzy: fuzzy ? 0.2 : false,
-      boost: { title: 4, body: 1, attachment_text: 0.5 },
+      boost: { title: 4, tags: 2, body: 1, attachment_text: 0.5 },
     });
 
     const hits: SearchHit[] = [];
@@ -275,9 +295,7 @@ export class ArkIndex {
       if (!this.passesFilters(result.id, doc, filters)) continue;
 
       const attachmentList = this.attachments.get(result.id) ?? [];
-      const haystack = [doc.meta.title ?? '', doc.body, ...attachmentList.map((a) => a.text)].join(
-        '\n',
-      );
+      const haystack = haystackOf(doc, attachmentList);
       if (!matchesParsed(haystack, parsed)) continue;
 
       // On the exact pass every hit contains what the user typed, so the
@@ -340,20 +358,29 @@ export class ArkIndex {
     // empty in this sense — it has terms in `parsed.excluded` — and must keep
     // working: everything passing the filters *and* the exclusion, ordered by
     // date descending.
-    if (parsed.terms.length === 0 && parsed.phrases.length === 0 && parsed.excluded.length === 0) {
+    //
+    // Selected TAGS are the one exception among the filters. A date range or
+    // an author narrows a search; picking a tag is itself the question
+    // ("show me what is tagged unyt"), so with tags selected an empty box
+    // lists every document carrying them, the same way.
+    const byTag = (filters.tags?.length ?? 0) > 0;
+    if (
+      parsed.terms.length === 0 &&
+      parsed.phrases.length === 0 &&
+      parsed.excluded.length === 0 &&
+      !byTag
+    ) {
       return { hits: [], exactCount: 0, nearMatch: null };
     }
 
-    // Reaching here means parsed.excluded is non-empty (the pure-empty case
-    // above already returned) — an exclusion-only query like `-draft`.
+    // Reaching here with no positive terms means either an exclusion-only
+    // query like `-draft`, or tags selected with nothing typed.
     if (parsed.terms.length === 0 && parsed.phrases.length === 0) {
       const hits = [...this.docs.entries()]
         .filter(([id, doc]) => this.passesFilters(id, doc, filters))
         .filter(([id, doc]) => {
           const attachments = this.attachments.get(id) ?? [];
-          const haystack = [doc.meta.title ?? '', doc.body, ...attachments.map((a) => a.text)].join(
-            '\n',
-          );
+          const haystack = haystackOf(doc, attachments);
           return matchesParsed(haystack, parsed);
         })
         .map(([, doc]) => ({
@@ -361,7 +388,8 @@ export class ArkIndex {
           score: 0,
           field: 'body' as const,
           snippet: snippet(doc.body, []),
-          // Deliberately nothing. An exclusion is a reason a document is
+          // Deliberately nothing (a selected tag is shown on the picker, not
+          // marked in the text). An exclusion is a reason a document is
           // absent from the results, never something to point at inside one,
           // so these hits have nothing to mark and that is not the blank
           // highlight the fuzzy path produced — there is no term here that

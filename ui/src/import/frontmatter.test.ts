@@ -44,4 +44,15 @@ describe('parseFrontMatter', () => {
     expect(meta.count).toEqual('3');
     expect(meta.flag).toEqual('true');
   });
+
+  it('joins a list into one comma-separated string', () => {
+    // HackMD writes `tags: [a, b]`; meta values are strings on the DNA side.
+    const { meta } = parseFrontMatter('---\ntitle: T\ntags: [unyt, "Peer Chat", tech-doc]\n---\nbody');
+    expect(meta.tags).toEqual('unyt, Peer Chat, tech-doc');
+  });
+
+  it('keeps a nested mapping as JSON rather than "[object Object]"', () => {
+    const { meta } = parseFrontMatter('---\nslideOptions:\n  theme: white\n---\nbody');
+    expect(meta.slideOptions).toEqual('{"theme":"white"}');
+  });
 });

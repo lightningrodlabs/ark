@@ -31,6 +31,7 @@
   import DocumentEditor from './lib/DocumentEditor.svelte';
   import SearchBar from './lib/SearchBar.svelte';
   import OrphanBin from './lib/OrphanBin.svelte';
+  import { tagCounts } from './search/tags';
   import TrashView from './lib/TrashView.svelte';
   import ImportPanel from './lib/ImportPanel.svelte';
   import AboutDialog from './lib/AboutDialog.svelte';
@@ -296,6 +297,9 @@
       : [],
   );
 
+  // Every tag in the archive with its document count, for the search filter.
+  let tags = $derived(store ? tagCounts(store.byOriginal.values()) : []);
+
   // An empty query with no filters is not a search — it falls through to the
   // ordinary folder-scoped document list.
   let searching = $derived(
@@ -304,6 +308,7 @@
         !!search.from ||
         !!search.to ||
         !!search.author ||
+        search.tags.length > 0 ||
         search.includeTrashed),
   );
 
@@ -626,6 +631,7 @@
             total={store.total}
             {locationOf}
             {authors}
+            {tags}
             {selectedFolder}
             folders={tree.live}
             onSelect={(hit) => openDoc(hit.doc, search?.highlightTerms(hit) ?? [])}

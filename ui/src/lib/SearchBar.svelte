@@ -3,6 +3,7 @@
   import type { AgentPubKey } from '@holochain/client';
   import type { SearchStore } from '../stores/search.svelte';
   import type { NearMatch, SearchHit } from '../search/index';
+  import type { TagCount } from '../search/tags';
   import type { Folder } from '../types';
   import { folderPathLabel } from '../tree/paths';
   import AgentAvatar from './AgentAvatar.svelte';
@@ -19,6 +20,7 @@
     total = null,
     locationOf,
     authors,
+    tags = [],
     selectedFolder,
     folders,
     onSelect,
@@ -58,6 +60,8 @@
      * search.author) plus the raw agent key AgentAvatar needs to resolve a
      * profile avatar or fall back to an identicon. */
     authors: { key: string; hash: AgentPubKey }[];
+    /** Every tag in the archive with its document count, most used first. */
+    tags?: TagCount[];
     /** The folder currently selected in the tree, if any. This is only ever
      * the *candidate* for a scope offer below — it is never applied to a
      * search on its own. Search scope comes exclusively from
@@ -122,8 +126,35 @@
    * can neither hide something nor be mistaken for something else.
    */
   let filtersActive = $derived(
-    !!search.from || !!search.to || !!search.author || search.nearMatches !== 'fallback',
+    !!search.from ||
+      !!search.to ||
+      !!search.author ||
+      search.tags.length > 0 ||
+      search.nearMatches !== 'fallback',
   );
+
+  /**
+   * The tag picker. An archive can carry hundreds of tags (the HackMD import
+   * that prompted this has 392), so the list is narrowed by typing rather
+   * than shown whole. Selected tags are listed first, so what is narrowing
+   * the search is visible without scrolling for it.
+   */
+  let tagNarrow = $state('');
+  let visibleTags = $derived.by(() => {
+    const needle = tagNarrow.trim().toLowerCase();
+    const selected = new Set(search.tags);
+    const matching = tags.filter((t) => !needle || t.key.includes(needle));
+    return [
+      ...matching.filter((t) => selected.has(t.key)),
+      ...matching.filter((t) => !selected.has(t.key)),
+    ];
+  });
+
+  function toggleTag(key: string) {
+    search.tags = search.tags.includes(key)
+      ? search.tags.filter((t) => t !== key)
+      : [...search.tags, key];
+  }
 
   function closeFilters(returnFocus: boolean) {
     showFilters = false;
@@ -264,6 +295,7 @@
       search.from,
       search.to,
       search.author,
+      search.tags.join('\n'),
       search.includeTrashed,
       search.nearMatches,
       search.folderScope?.id ?? null,
@@ -487,6 +519,40 @@
           {/each}
         </div>
       </div>
+      {#if tags.length > 0}
+        <div class="tag-filter" role="group" aria-label="Filter by tag">
+          <span class="filter-label">
+            Tags
+            {#if search.tags.length > 0}
+              <button type="button" class="clear-tags" onclick={() => (search.tags = [])}>
+                clear {search.tags.length}
+              </button>
+            {/if}
+          </span>
+          <input
+            type="text"
+            class="tag-narrow"
+            placeholder="Find a tag…"
+            aria-label="Find a tag"
+            bind:value={tagNarrow}
+          />
+          <div class="tag-toggles">
+            {#each visibleTags as tag (tag.key)}
+              <button
+                type="button"
+                class="tag-toggle"
+                class:selected={search.tags.includes(tag.key)}
+                aria-pressed={search.tags.includes(tag.key)}
+                onclick={() => toggleTag(tag.key)}
+              >
+                {tag.label} <span class="tag-count">{tag.count}</span>
+              </button>
+            {:else}
+              <span class="filter-label">No tag matches.</span>
+            {/each}
+          </div>
+        </div>
+      {/if}
       <!-- Three choices, not a checkbox. The boolean could say "guess when
            you find nothing" and "never guess", but not the one the feature is
            really for: look for near matches even when there ARE exact ones,
@@ -855,6 +921,46 @@
   }
   .filter-label {
     opacity: 0.7;
+  }
+  .tag-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    flex: 1 1 18rem;
+    max-width: 32rem;
+  }
+  .tag-narrow {
+    max-width: 14rem;
+  }
+  .tag-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    max-height: 5.5rem;
+    overflow-y: auto;
+  }
+  .tag-toggle {
+    background: none;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    border-radius: 0.75rem;
+    padding: 0.05rem 0.5rem;
+    cursor: pointer;
+    font-size: 0.9em;
+  }
+  .tag-toggle.selected {
+    border-color: currentColor;
+    background: rgba(128, 128, 128, 0.2);
+  }
+  .tag-count {
+    opacity: 0.6;
+  }
+  .clear-tags {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+    font-size: inherit;
   }
   .author-toggles {
     display: flex;

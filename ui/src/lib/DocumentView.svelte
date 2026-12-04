@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tagKey, tagsOf } from '../search/tags';
   import { getContext } from 'svelte';
   import { encodeHashToBase64, type DnaHash } from '@holochain/client';
   import type { WAL } from '@theweave/api';
@@ -82,8 +83,15 @@
   });
 
   let extraMeta = $derived(
-    Object.entries(doc.meta).filter(([k]) => k !== 'title' && k !== 'date'),
+    Object.entries(doc.meta).filter(([k]) => k !== 'title' && k !== 'date' && k !== 'tags'),
   );
+  let tags = $derived(tagsOf(doc.meta));
+
+  /** A tag on a document is a way to its siblings: list everything tagged so. */
+  function showTagged(tag: string) {
+    search.query = '';
+    search.tags = [tagKey(tag)];
+  }
 </script>
 
 <article>
@@ -93,6 +101,11 @@
   <header>
     <div class="meta">
       {#if doc.meta.date}<span>{doc.meta.date}</span>{/if}
+      {#each tags as tag}
+        <button type="button" class="tag" title="Show documents tagged {tag}" onclick={() => showTagged(tag)}>
+          {tag}
+        </button>
+      {/each}
       <!-- Unknown keys written by a newer UI still display, rather than vanish. -->
       {#each extraMeta as [k, v]}<span>{k}: {v}</span>{/each}
     </div>
@@ -119,7 +132,15 @@
 
 <style>
   article { padding: 1rem; max-width: 46rem; }
-  .meta { display: flex; gap: 1rem; opacity: 0.7; font-size: 0.9em; }
+  .meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; opacity: 0.7; font-size: 0.9em; }
+  .tag {
+    background: #e7e5e4;
+    border: none;
+    border-radius: 0.75rem;
+    padding: 0 0.5rem;
+    font: inherit;
+    cursor: pointer;
+  }
   .actions { display: flex; gap: 0.5rem; margin: 0.5rem 0; }
   .body :global(table) { border-collapse: collapse; }
   .body :global(td), .body :global(th) { border: 1px solid rgba(128,128,128,0.4); padding: 0.25rem 0.5rem; }

@@ -16,6 +16,8 @@ export class SearchStore {
   from = $state<string | null>(null);
   to = $state<string | null>(null);
   author = $state<string | null>(null);
+  /** Selected tag keys; a hit must carry all of them. See `SearchFilters.tags`. */
+  tags = $state<string[]>([]);
   includeTrashed = $state(false);
   /**
    * How far a search may reach past what was typed — see `NearMatchMode`.
@@ -92,6 +94,7 @@ export class SearchStore {
       from: this.from,
       to: this.to,
       author: this.author,
+      tags: [...this.tags],
       includeTrashed: this.includeTrashed,
       nearMatches: this.nearMatches,
     };

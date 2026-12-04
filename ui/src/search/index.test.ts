@@ -264,3 +264,58 @@ describe('ArkIndex whole-word queries', () => {
     expect(titles(peopleIndex().search('-robin', noFilters).hits)).toEqual(['Land, July']);
   });
 });
+
+describe('tags', () => {
+  it('finds a document by a tag that appears nowhere in its title or body', () => {
+    const index = new ArkIndex();
+    const tagged = { ...doc(7, 'Plain title', 'Plain body.', '2024-01-01') };
+    tagged.meta = { ...tagged.meta, tags: 'unyt, tech-doc' };
+    index.rebuild([tagged, doc(8, 'Other', 'Nothing here.', '2024-01-02')]);
+    const hits = index.search('unyt', {} as SearchFilters).hits;
+    expect(hits.map((h) => h.doc.meta.title)).toEqual(['Plain title']);
+  });
+
+  it('narrows a search to documents carrying every selected tag, ignoring case', () => {
+    const index = new ArkIndex();
+    const tagged = (n: number, tags: string) => {
+      const d = doc(n, `Roof ${n}`, 'The roof.', '2024-01-01');
+      return { ...d, meta: { ...d.meta, tags } };
+    };
+    index.rebuild([tagged(1, 'Holochain, unyt'), tagged(2, 'holochain'), doc(3, 'Roof 3', 'The roof.', '2024-01-01')]);
+    const run = (tags: string[]) =>
+      index
+        .search('roof', { tags } as SearchFilters)
+        .hits.map((h) => h.doc.meta.title)
+        .sort();
+    expect(run([])).toEqual(['Roof 1', 'Roof 2', 'Roof 3']);
+    expect(run(['holochain'])).toEqual(['Roof 1', 'Roof 2']);
+    expect(run(['holochain', 'unyt'])).toEqual(['Roof 1']);
+  });
+
+  it('lists every document carrying the selected tags when nothing is typed, newest first', () => {
+    // The one filter that is a search on its own: picking a tag is asking for
+    // that tag's documents, not narrowing a query that has not been typed.
+    const index = new ArkIndex();
+    const tagged = (n: number, tags: string, date: string) => {
+      const d = doc(n, `Note ${n}`, 'Text.', date);
+      return { ...d, meta: { ...d.meta, tags } };
+    };
+    index.rebuild([
+      tagged(1, 'Holochain, unyt', '2023-01-01'),
+      tagged(2, 'holochain', '2024-01-01'),
+      doc(3, 'Note 3', 'Text.', '2025-01-01'),
+    ]);
+    const outcome = index.search('', { tags: ['holochain'] } as SearchFilters);
+    expect(outcome.hits.map((h) => h.doc.meta.title)).toEqual(['Note 2', 'Note 1']);
+    expect(outcome.exactCount).toBe(2);
+    expect(index.search('  ', { tags: [] } as unknown as SearchFilters).hits).toEqual([]);
+  });
+
+  it('re-indexes when only the tags change', () => {
+    const index = new ArkIndex();
+    const before = doc(7, 'Plain title', 'Plain body.', '2024-01-01');
+    index.rebuild([before]);
+    index.upsert({ ...before, meta: { ...before.meta, tags: 'kitsune' } });
+    expect(index.search('kitsune', {} as SearchFilters).hits).toHaveLength(1);
+  });
+});

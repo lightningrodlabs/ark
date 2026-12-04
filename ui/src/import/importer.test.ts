@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { matchAttachments, planImport, runImport } from './importer';
+import { matchAttachments, planImport, runImport, suggestedFolder } from './importer';
 import type { DocumentSummary, Folder } from '../types';
 
 const file = (name: string, text: string) => ({ name, text });
@@ -396,5 +396,118 @@ describe('matchAttachments', () => {
     expect(matches.unmatched).toEqual([
       { title: plan.create[0].title, name: 'agenda.pdf', reason: 'ambiguous' },
     ]);
+  });
+});
+
+describe('a flat export with only title and tags (HackMD)', () => {
+  const MODIFIED = new Date(2024, 6, 16, 14, 49).getTime();
+  const note = (name: string, front: string) => ({
+    name: `HackMD_Team_1/${name}`,
+    text: `---\n${front}\n---\n\nBody.\n`,
+    lastModified: MODIFIED,
+  });
+
+  it('keeps tags and other unknown front matter as document metadata', () => {
+    const plan = planImport([note('a.md', 'title: A\ntags: [unyt, tech-doc]\nlang: en')], [], []);
+    expect(plan.create[0].meta).toEqual({ tags: 'unyt, tech-doc', lang: 'en' });
+  });
+
+  it('does not copy the keys the importer already consumes', () => {
+    const plan = planImport([minutes(1802, 'Finance and Legal', '2026-08-12')], [], folders);
+    expect(plan.create[0].meta).toEqual({});
+  });
+
+  it('drops extra metadata that would break the 8 KB metadata limit', () => {
+    const plan = planImport([note('a.md', `title: A\ntags: [x]\nblob: ${'z'.repeat(9000)}`)], [], []);
+    expect(plan.create[0].meta).toEqual({ tags: 'x' });
+  });
+
+  it('dates a document with no date key from the file modification time', () => {
+    const plan = planImport([note('a.md', 'title: A')], [], []);
+    expect(plan.create[0].date).toEqual('2024-07-16');
+  });
+
+  it('leaves an explicitly empty date empty', () => {
+    // ark's own export writes `date: ""` for an undated document.
+    const plan = planImport([note('a.md', 'title: A\ndate: ""')], [], []);
+    expect(plan.create[0].date).toEqual('');
+  });
+
+  it('files folderless documents into the default folder when one is given', () => {
+    const plan = planImport(
+      [note('a.md', 'title: A'), note('b.md', 'title: B\nfolder: Finance and Legal')],
+      [],
+      folders,
+      { defaultFolder: 'HackMD' },
+    );
+    expect(plan.create.map((d) => d.folderPath)).toEqual(['HackMD', 'Finance and Legal']);
+    expect(plan.newFolders).toEqual(['HackMD']);
+  });
+
+  it('suggests the picked directory when no document names a folder', () => {
+    const plan = planImport([note('a.md', 'title: A'), note('b.md', 'title: B')], [], []);
+    expect(suggestedFolder(plan)).toEqual('HackMD_Team_1');
+  });
+
+  it('suggests nothing when any document names a folder', () => {
+    const plan = planImport(
+      [note('a.md', 'title: A'), note('b.md', 'title: B\nfolder: Finance and Legal')],
+      [],
+      folders,
+    );
+    expect(suggestedFolder(plan)).toEqual('');
+  });
+
+  it('suggests nothing for individually picked files', () => {
+    const plan = planImport([file('a.md', '---\ntitle: A\n---\nBody')], [], []);
+    expect(suggestedFolder(plan)).toEqual('');
+  });
+
+  it('writes the extra metadata with the document', async () => {
+    const plan = planImport([note('a.md', 'title: A\ntags: [unyt]')], [], []);
+    const createDocument = vi.fn(async () => new Uint8Array([9]));
+    await runImport(plan, {
+      ark: { createDocument } as any,
+      tree: { addFolder: vi.fn() } as any,
+      folders: [],
+    });
+    expect(createDocument).toHaveBeenCalledWith({
+      body: '\nBody.\n',
+      meta: { tags: 'unyt', title: 'A', date: '2024-07-16', import_id: 'file:HackMD_Team_1/a.md' },
+      folder_id: null,
+    });
+  });
+});
+
+describe('empty "Untitled" notes', () => {
+  // HackMD exports every note ever opened, including the ones nobody typed in:
+  // a title of "Untitled" over a blank body.
+  const files = [
+    file('Untitled (1).md', '---\ntitle: Untitled\n\n---\n\n'),
+    file('Untitled (2).md', '---\ntitle: Untitled\n---\n\nActually has text.\n'),
+    file('heloo.md', '---\ntitle: heloo\n---\n\n'),
+    file('Real.md', '---\ntitle: Real\n---\n\nBody.\n'),
+  ];
+
+  it('counts them but imports them unless asked to ignore', () => {
+    const plan = planImport(files, [], []);
+    expect(plan.emptyUntitled).toHaveLength(1);
+    expect(plan.create).toHaveLength(4);
+  });
+
+  it('leaves them out of the import when ignoring, and nothing else', () => {
+    const plan = planImport(files, [], [], { ignoreEmptyUntitled: true });
+    expect(plan.emptyUntitled.map((f) => f.name)).toEqual(['Untitled (1).md']);
+    expect(plan.create.map((d) => d.name)).toEqual(['Untitled (2).md', 'heloo.md', 'Real.md']);
+  });
+
+  it('does not make a folder only an ignored note would have used', () => {
+    const plan = planImport(
+      [file('Untitled.md', '---\ntitle: Untitled\nfolder: Scratch\n---\n')],
+      [],
+      [],
+      { ignoreEmptyUntitled: true },
+    );
+    expect(plan.newFolders).toEqual([]);
   });
 });
