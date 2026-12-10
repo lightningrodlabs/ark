@@ -6,6 +6,7 @@
   import { renderMarkdown } from '../render';
   import VersionHistory from './VersionHistory.svelte';
   import Attachments from './Attachments.svelte';
+  import { applyHighlight } from '../search/highlight';
 
   // Moss's asset-view render path: exactly one document, read-only, no tree,
   // no search, no editor. `doc` is `null` when the document no longer
@@ -16,9 +17,27 @@
     doc,
     ark,
     files,
-  }: { doc: DocumentSummary | null; ark: ArkClient; files: FileStorageClient } = $props();
+    highlight = [],
+    scrollTo,
+  }: {
+    doc: DocumentSummary | null;
+    ark: ArkClient;
+    files: FileStorageClient;
+    /** Terms to mark, when Moss opened this document from a search match. */
+    highlight?: string[];
+    /** Which marked occurrence to scroll to. */
+    scrollTo?: number;
+  } = $props();
 
   let rendered = $derived(doc ? renderMarkdown(doc.body) : '');
+
+  // Same marking as DocumentView: CSS highlights over the sanitised text,
+  // never markup of our own (see search/highlight.ts).
+  let bodyEl: HTMLElement | undefined = $state();
+  $effect(() => {
+    rendered;
+    return applyHighlight(bodyEl, highlight, scrollTo);
+  });
 
   let versions = $state<DocumentVersion[]>([]);
 
@@ -49,7 +68,7 @@
     </header>
     <!-- The only `{@html}` here, as everywhere else in this app, renders
          `renderMarkdown`'s output and nothing else — see render.ts. -->
-    <div class="body">{@html rendered}</div>
+    <div class="body" bind:this={bodyEl}>{@html rendered}</div>
     <!-- Same "more than one version" rule as DocumentView — a document with
          only its original version has no history worth showing. -->
     {#if versions.length > 1}

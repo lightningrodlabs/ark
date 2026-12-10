@@ -143,6 +143,11 @@ export class ArkIndex {
   private filings = new Map<string, string | null>();
   private trashed = new Set<string>();
 
+  /** The indexed attachment text of one document, for Moss search matches. */
+  attachmentTexts(original: ActionHash): { name: string; text: string }[] {
+    return this.attachments.get(this.keyOf(original)) ?? [];
+  }
+
   keyOf(hash: ActionHash): string {
     return encodeHashToBase64(hash);
   }

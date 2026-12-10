@@ -104,6 +104,22 @@ export async function seedAssetDocument(client: StubAppClient): Promise<ActionHa
   })) as ActionHash;
 }
 
+/**
+ * A document long enough to scroll, with "beacon" in three paragraphs far
+ * apart, for a Moss search hit that opens the asset view at its third match.
+ */
+export async function seedSearchRevealDocument(client: StubAppClient): Promise<ActionHash> {
+  const filler = Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of ordinary minutes.`);
+  filler.splice(2, 0, 'The beacon was lit early.');
+  filler.splice(20, 0, 'A second beacon was ordered.');
+  filler.push('The last beacon is here.');
+  return (await call(client, 'create_document', {
+    body: filler.join('\n\n'),
+    meta: { title: 'Beacon minutes', date: '2026-01-15' },
+    folder_id: null,
+  })) as ActionHash;
+}
+
 /** Fixed name/content the asset-view attachment specs assert against. */
 export const ASSET_TEXT_ATTACHMENT_NAME = 'agenda.txt';
 export const ASSET_TEXT_ATTACHMENT_CONTENT = 'Item 1: Call to order.\nItem 2: Approve minutes.';

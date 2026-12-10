@@ -124,6 +124,15 @@ function runsOf(root: Node): { runs: Run[]; text: string } {
   return { runs, text };
 }
 
+/**
+ * The text the highlighter matches against, for markup that is not on screen.
+ * Moss search counts occurrences in this text so that "the third match" is
+ * the third range `applyHighlight` marks.
+ */
+export function renderedText(root: Node): string {
+  return runsOf(root).text;
+}
+
 /** The run containing `offset`, and where in it. `atEnd` lets a range finish
  * exactly at a node's last character rather than spilling into the next. */
 function locate(runs: Run[], offset: number, atEnd: boolean): { node: Text; offset: number } | null {
@@ -168,7 +177,16 @@ export function highlightRanges(root: Node, terms: string[]): Range[] {
  * wants. No terms, no root, or no Custom Highlight API all mean the same
  * thing: nothing is marked and nothing throws.
  */
-export function applyHighlight(root: Node | null | undefined, terms: string[]): () => void {
+export function applyHighlight(
+  root: Node | null | undefined,
+  terms: string[],
+  /**
+   * Which marked occurrence to scroll into view, counted from 0, for a
+   * document opened at one match of a Moss search. Past the last one means
+   * the last: the text can have changed since the search counted.
+   */
+  scrollTo?: number,
+): () => void {
   const highlights = registry();
   if (!highlights) return () => {};
 
@@ -178,5 +196,9 @@ export function applyHighlight(root: Node | null | undefined, terms: string[]): 
 
   const ranges = highlightRanges(root, terms);
   if (ranges.length > 0) highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges));
+  if (scrollTo !== undefined && ranges.length > 0) {
+    const target = ranges[Math.min(scrollTo, ranges.length - 1)].startContainer.parentElement;
+    target?.scrollIntoView?.({ block: 'center' });
+  }
   return clear;
 }

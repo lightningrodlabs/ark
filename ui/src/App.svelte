@@ -13,7 +13,8 @@
   import { ArkClient, ROLE_NAME } from './ark-client';
   import { clientContext, storeContext, weaveContext } from './contexts';
   import { connectClient } from './connect';
-  import { appletServices } from './we';
+  import { appletServices, setSearchSource } from './we';
+  import { revealOf, type SearchReveal } from './moss-search';
   import { TreeStore } from './stores/tree.svelte';
   import { DocumentStore, key } from './stores/documents.svelte';
   import { SearchStore } from './stores/search.svelte';
@@ -54,6 +55,11 @@
   // shows no marks, and a highlight left over from a search three clicks ago
   // is noise, so every other way of selecting a document clears it.
   let docHighlight = $state<string[]>([]);
+  // Which marked occurrence to scroll to: set only when Moss opens a document
+  // at one match of its search (see moss-search.ts).
+  let docScrollTo = $state<number | undefined>(undefined);
+  // The same, for a document Moss opens in the asset view.
+  let assetReveal = $state<SearchReveal | undefined>(undefined);
   let editing: 'create' | 'amend' | null = $state(null);
   let importing = $state(false);
   // Reported up by DocumentEditor and ImportPanel, because only they know.
@@ -120,7 +126,7 @@
       // on `weaveClient.renderInfo.view.type === 'asset'` below.
       const testAsset = (
         window as unknown as {
-          __ARK_TEST_ASSET__?: { hash: ActionHash; context?: { view?: string } };
+          __ARK_TEST_ASSET__?: { hash: ActionHash; context?: unknown };
         }
       ).__ARK_TEST_ASSET__;
       if (testClient) {
@@ -159,6 +165,7 @@
         // second implementation.
         files = new FileStorageClient(client, 'ark');
         assetDoc = (await ark.getDocument(assetWal.hrl[1])) ?? null;
+        assetReveal = revealOf(assetWal.context);
         isAssetView = true;
         return;
       }
@@ -189,6 +196,14 @@
       await tree.load();
       store = new DocumentStore(ark);
       search = new SearchStore(store);
+      // Moss search in this window reads this index rather than loading the
+      // archive a second time. It answers once the load below completes.
+      let indexReady: () => void = () => {};
+      const loadedIndex = new Promise<void>((resolve) => (indexReady = resolve));
+      if (dnaHash) {
+        const source = { index: search.index, dnaHash };
+        setSearchSource(loadedIndex.then(() => source));
+      }
 
       const currentStore = store;
       const currentTree = tree;
@@ -261,6 +276,20 @@
       // did on its way out.
       currentSearch.sync();
       loadingDocs = false;
+      indexReady();
+
+      // Moss opens the main view on a WAL for "open in Ark", and for a Moss
+      // search hit, whose context says which match to show.
+      const mainWal =
+        weaveClient?.renderInfo.type === 'applet-view' && weaveClient.renderInfo.view.type === 'main'
+          ? weaveClient.renderInfo.view.wal
+          : undefined;
+      if (mainWal) {
+        const doc =
+          currentStore.byOriginal.get(key(mainWal.hrl[1])) ?? (await ark.getDocument(mainWal.hrl[1]));
+        const reveal = revealOf(mainWal.context);
+        if (doc) openDoc(doc, reveal?.highlight ?? [], reveal?.occurrence);
+      }
 
       // Started only now: a remote signal or a reconcile landing mid-load
       // would re-read filings and re-page the corpus underneath the load that
@@ -275,7 +304,10 @@
     }
   });
 
-  onDestroy(() => signals?.stop());
+  onDestroy(() => {
+    signals?.stop();
+    setSearchSource(undefined);
+  });
 
   // Where a hit lives, for the search overlay's "where is it?" line. Folders
   // are ambiguous by name alone across thirteen committees that each have a
@@ -399,6 +431,7 @@
     editorDirty = false;
     selectedDoc = null;
     docHighlight = [];
+    docScrollTo = undefined;
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
@@ -454,13 +487,15 @@
   function openTrashed(entry: TrashEntry) {
     selectedDoc = entry.doc;
     docHighlight = [];
+    docScrollTo = undefined;
     editing = null;
   }
 
-  /** `highlight` is passed only by the search bar — see docHighlight. */
-  function openDoc(doc: DocumentSummary, highlight: string[] = []) {
+  /** `highlight` is passed only by a search — see docHighlight and docScrollTo. */
+  function openDoc(doc: DocumentSummary, highlight: string[] = [], scrollTo?: number) {
     selectedDoc = doc;
     docHighlight = highlight;
+    docScrollTo = scrollTo;
     editing = null;
     importing = false;
   }
@@ -529,6 +564,7 @@
     search?.sync();
     selectedDoc = doc;
     docHighlight = [];
+    docScrollTo = undefined;
     editing = null;
     editorDirty = false;
   }
@@ -543,7 +579,13 @@
        above this iframe, so a second title only cost vertical space in a pane
        that is mostly a list. -->
   {#if isAssetView && ark && files}
-    <AssetView doc={assetDoc} {ark} {files} />
+    <AssetView
+      doc={assetDoc}
+      {ark}
+      {files}
+      highlight={assetReveal?.highlight ?? []}
+      scrollTo={assetReveal?.occurrence}
+    />
   {:else if error}
     <p class="error">{error}</p>
   {:else if !tree || !ark || !store || !search || !signals}
@@ -743,6 +785,7 @@
             {files}
             {search}
             highlight={docHighlight}
+            scrollTo={docScrollTo}
             onAmend={amendDoc}
             onTrash={trashDoc}
           />
