@@ -1,31 +1,82 @@
-import type { AppClient } from '@holochain/client';
-import type { AppletServices, RecordInfo, WAL } from '@theweave/api';
-import { ArkClient } from './ark-client';
+import { CellType, type AppClient, type DnaHash } from '@holochain/client';
+import type { AppletServices, RecordInfo, SearchHit, SearchOptions, WAL } from '@theweave/api';
+import { ArkClient, ROLE_NAME } from './ark-client';
+import { DOCUMENT_ICON } from './icons';
+import { mossSearch } from './moss-search';
+import type { ArkIndex } from './search/index';
+import { reconcile } from './reconcile';
+import { DocumentStore } from './stores/documents.svelte';
+import { SearchStore } from './stores/search.svelte';
+import { TreeStore } from './stores/tree.svelte';
 
-/**
- * Bootstrap Icons ("file-earmark-text"), matching the inline-data-URI style
- * `shoelace.ts` uses for the same reason: no fetch, no assets directory,
- * nothing to go wrong in a sandboxed offline iframe.
- */
-function fileIcon(bodyPath: string): string {
-  return (
-    'data:image/svg+xml,' +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5L9.5 0Zm0 1v2A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5Z"/>${bodyPath}</svg>`,
-    )
-  );
+/** The index Moss search reads, and the DNA its hits point into. */
+interface SearchSource {
+  index: ArkIndex;
+  dnaHash: DnaHash;
 }
 
-const DOCUMENT_ICON = fileIcon(
-  '<path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1h-5ZM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5ZM5.5 11a.5.5 0 0 0 0 1h2a.5.5 0 0 0 0-1h-2Z"/>',
-);
+/**
+ * The main view's own index, when Moss searches in the window that shows it.
+ * It is already complete and kept current by signals and the reconcile, so
+ * search reads it instead of loading the archive a second time. A promise,
+ * because a search can arrive while the main view is still loading.
+ */
+let shared: Promise<SearchSource> | undefined;
 
 /**
- * ark exposes no creatables in the MVP, and no cross-applet
- * search (that needs its own DNA-side query and runs headless outside this
- * app — out of scope here, see the dispatch brief). getAssetInfo is the one
- * hook Moss actually needs: it is what lets a document dropped in the pocket
- * show a real title and icon instead of nothing.
+ * The index search keeps for itself, in a window without the main view. Built
+ * on the first search; each later search catches it up with the same cheap
+ * reconcile the main view runs on a timer.
+ */
+let own:
+  | Promise<{ source: SearchSource; tree: TreeStore; store: DocumentStore; search: SearchStore }>
+  | undefined;
+
+/** Called by the main view: with its index once it starts loading, with nothing when it goes. */
+export function setSearchSource(source: Promise<SearchSource> | undefined): void {
+  shared = source;
+}
+
+async function startOwn(appletClient: AppClient) {
+  const info = await appletClient.appInfo();
+  const cell = info?.cell_info[ROLE_NAME]?.find((c) => c.type === CellType.Provisioned);
+  if (cell?.type !== CellType.Provisioned) throw new Error('ark cell not found');
+  const ark = new ArkClient(appletClient);
+  const tree = new TreeStore(ark);
+  const store = new DocumentStore(ark);
+  const search = new SearchStore(store);
+  await tree.load();
+  await store.load(tree.folders, (_loaded, _total, documents) => search.upsertAll(documents));
+  search.sync();
+  return { source: { index: search.index, dnaHash: cell.value.cell_id[0] }, tree, store, search };
+}
+
+async function sourceFor(appletClient: AppClient): Promise<SearchSource> {
+  if (shared) return shared;
+  if (!own) {
+    own = startOwn(appletClient);
+    // A failed start must not be cached: the next search tries again.
+    own.catch(() => (own = undefined));
+    return (await own).source;
+  }
+  const { source, tree, store, search } = await own;
+  await reconcile('timer', { tree, store, search });
+  return source;
+}
+
+async function searchArchive(
+  appletClient: AppClient,
+  query: string,
+  options: SearchOptions,
+): Promise<SearchHit[]> {
+  const { index, dnaHash } = await sourceFor(appletClient);
+  return mossSearch(index, query, options, dnaHash);
+}
+
+/**
+ * ark exposes no creatables. getAssetInfo is what lets a document dropped in
+ * the pocket show a real title and icon; searchAssets answers Moss's search
+ * bar, one hit per document with the places it matched (see moss-search.ts).
  */
 export const appletServices: AppletServices = {
   creatables: {},
@@ -40,11 +91,9 @@ export const appletServices: AppletServices = {
       // A document can be trashed, or simply not exist any more by the time
       // Moss asks — this is not an error, just nothing to show.
       if (!doc) return undefined;
-      // `wal.context` is deliberately ignored. There used to be a second
-      // "rendered" pocket view, but it rendered through the same AssetView and
-      // was indistinguishable once opened — two buttons, one outcome. Pocket
-      // items created before it was removed still carry `{ view: 'rendered' }`,
-      // and must keep resolving; ignoring the context is what makes that true.
+      // `wal.context` is ignored here. It can be a search reveal (see
+      // moss-search.ts), or `{ view: 'rendered' }` on pocket items from before
+      // the second pocket view was removed; neither changes what the asset is.
       return {
         name: doc.meta.title ?? '(untitled)',
         icon_src: DOCUMENT_ICON,
@@ -53,5 +102,11 @@ export const appletServices: AppletServices = {
       return undefined;
     }
   },
-  search: async () => [],
+  // For a Moss that does not call searchAssets.
+  search: async (appletClient, _appletHash, _weaveServices, searchFilter) => {
+    const hits = await searchArchive(appletClient, searchFilter, { limit: 50, maxMatchesPerHit: 0 });
+    return hits.map((h) => h.wal);
+  },
+  searchAssets: async (appletClient, _appletHash, _weaveServices, searchFilter, options) =>
+    searchArchive(appletClient, searchFilter, options),
 };

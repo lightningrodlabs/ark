@@ -19,6 +19,7 @@
     files,
     search,
     highlight = [],
+    scrollTo,
     onAmend,
     onTrash,
   }: {
@@ -29,6 +30,8 @@
     /** Terms to mark in the body — set only when this document was opened
      * from a search result, empty for every other route in. */
     highlight?: string[];
+    /** Which marked occurrence to scroll to, when Moss opened this document at a match. */
+    scrollTo?: number;
     onAmend: () => void;
     onTrash: () => void;
   } = $props();
@@ -79,7 +82,7 @@
   $effect(() => {
     // Read to subscribe: a re-render replaces the text nodes the ranges point at.
     rendered;
-    return applyHighlight(bodyEl, highlight);
+    return applyHighlight(bodyEl, highlight, scrollTo);
   });
 
   let extraMeta = $derived(

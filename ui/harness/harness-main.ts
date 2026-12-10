@@ -14,6 +14,7 @@ import {
   seedAssetDocumentWithTextAttachment,
   seedAssetDocumentWithImageAttachment,
   seedAssetDocumentWithVersions,
+  seedSearchRevealDocument,
 } from './seed';
 
 // ---------------------------------------------------------------------------
@@ -178,6 +179,13 @@ if (asset === 'plain' || asset === 'rendered') {
 } else if (asset === 'attachment-image') {
   const hash = await seedAssetDocumentWithImageAttachment(client);
   (window as unknown as { __ARK_TEST_ASSET__?: unknown }).__ARK_TEST_ASSET__ = { hash, context: {} };
+} else if (asset === 'search') {
+  // A Moss search hit: the WAL context names the terms and the match to show.
+  const hash = await seedSearchRevealDocument(client);
+  (window as unknown as { __ARK_TEST_ASSET__?: unknown }).__ARK_TEST_ASSET__ = {
+    hash,
+    context: { highlight: ['beacon'], occurrence: 2 },
+  };
 } else if (asset === 'versions') {
   const hash = await seedAssetDocumentWithVersions(client);
   (window as unknown as { __ARK_TEST_ASSET__?: unknown }).__ARK_TEST_ASSET__ = { hash, context: {} };
