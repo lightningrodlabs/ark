@@ -1,6 +1,7 @@
 import type { DnaHash } from '@holochain/client';
 import type { SearchHit as MossHit, SearchMatch, SearchOptions, SearchSnippet } from '@theweave/api';
 import type { ArkIndex, SearchFilters } from './search/index';
+import type { DocumentSummary } from './types';
 import { mergeRanges, termRanges } from './search/terms';
 import { renderedText } from './search/highlight';
 import { renderMarkdown } from './render';
@@ -10,10 +11,13 @@ import { DOCUMENT_ICON } from './icons';
  * Moss search: the archive answering the search bar of the Moss group it is
  * installed in, through the Weave API's `searchAssets`.
  *
- * The ranking is the app's own search (`ArkIndex`), so a document Moss lists
- * is one the app's own search bar would list, in the same order. What this
- * adds is the per-document list of places the query occurs, which Moss shows
- * under the document, and the context that opens the document at one of them.
+ * The documents are the ones the app's own search (`ArkIndex`) finds, so a
+ * document Moss lists is one the app's own search bar would list. Moss sorts
+ * the hits of all Tools by time, so they come most recently changed first,
+ * and the app's ranking only orders documents changed at the same time. What
+ * this adds is the per-document list of places the query occurs, which Moss
+ * shows under the document, and the context that opens the document at one
+ * of them.
  */
 
 /**
@@ -73,8 +77,19 @@ export function occurrenceSnippet(text: string, start: number, end: number): Sea
 }
 
 /**
+ * When a document last changed, in ms, from the zome's `updated_at` (an
+ * action timestamp, in microseconds). Undefined when there is no time.
+ */
+export function lastModifiedOf(doc: DocumentSummary): number | undefined {
+  const at = doc.updated_at;
+  return typeof at === 'number' && Number.isFinite(at) && at > 0 ? Math.floor(at / 1000) : undefined;
+}
+
+/**
  * The documents that match `query`, as Moss search hits: one per document,
- * best first, each with the places its body and attachments contain the
+ * most recently changed first, documents without a time last, and the app's
+ * ranking between documents changed at the same time. The limit cuts after
+ * that sort. Each hit has the places its body and attachments contain the
  * query. A document found only by its title or tags has no matches.
  *
  * `textOf` is only called for hits that keep matches, so a Moss that asks
@@ -88,17 +103,24 @@ export function mossSearch(
   textOf: (markdown: string) => string = bodyText,
 ): MossHit[] {
   if (!query.trim()) return [];
-  const out: MossHit[] = [];
-  for (const hit of index.search(query, FILTERS).hits) {
-    if (out.length >= options.limit) break;
-    // An exclusion-only query (`-draft`) lists documents for what they do
-    // NOT contain. That is a browse, not a search, and Moss has no use for it.
-    if (hit.highlight.length === 0) continue;
+  // An exclusion-only query (`-draft`) lists documents for what they do NOT
+  // contain. That is a browse, not a search, and Moss has no use for it.
+  const found = index
+    .search(query, FILTERS)
+    .hits.filter((hit) => hit.highlight.length > 0)
+    .map((hit, rank) => ({ hit, rank, lastModified: lastModifiedOf(hit.doc) }));
+  // Array.sort is stable, but the rank makes the tie-break explicit.
+  found.sort(
+    (a, b) => (b.lastModified ?? -Infinity) - (a.lastModified ?? -Infinity) || a.rank - b.rank,
+  );
 
+  const out: MossHit[] = [];
+  for (const { hit, lastModified } of found.slice(0, Math.max(0, options.limit))) {
     const result: MossHit = {
       wal: { hrl: [dnaHash, hit.doc.original] },
       assetInfo: { name: hit.doc.meta.title || '(untitled)', icon_src: DOCUMENT_ICON },
     };
+    if (lastModified !== undefined) result.lastModified = lastModified;
     if (options.maxMatchesPerHit > 0) {
       const highlight = hit.highlight;
       const matches: SearchMatch[] = [];
