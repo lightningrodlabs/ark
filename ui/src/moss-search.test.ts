@@ -6,12 +6,18 @@ import type { DocumentSummary } from './types';
 const hash = (n: number) => new Uint8Array([132, 41, 36, n, n, n]) as any;
 const DNA = new Uint8Array([132, 45, 36, 9]) as any;
 
-const doc = (n: number, title: string, body: string, extra: Record<string, string> = {}): DocumentSummary => ({
+const doc = (
+  n: number,
+  title: string,
+  body: string,
+  extra: Record<string, string> = {},
+  updated_at = 0,
+): DocumentSummary => ({
   original: hash(n),
   latest: hash(n),
   author: hash(n),
-  created_at: 0,
-  updated_at: 0,
+  created_at: updated_at,
+  updated_at,
   body,
   meta: { title, date: `2024-01-0${n}`, ...extra },
 });
@@ -24,6 +30,16 @@ function indexOf(docs: DocumentSummary[], trashed: DocumentSummary[] = []): ArkI
 }
 
 const OPTIONS = { limit: 10, maxMatchesPerHit: 5 };
+const FILTERS_FOR_TEST = {
+  folderId: null,
+  folders: [],
+  from: null,
+  to: null,
+  author: null,
+  tags: [],
+  includeTrashed: false,
+  nearMatches: 'never' as const,
+};
 
 describe('mossSearch', () => {
   it('returns one hit per document with every place the query occurs', () => {
@@ -84,6 +100,35 @@ describe('mossSearch', () => {
     expect(mossSearch(index, 'pump', { limit: 2, maxMatchesPerHit: 5 }, DNA)).toHaveLength(2);
     expect(mossSearch(index, '  ', OPTIONS, DNA)).toEqual([]);
     expect(mossSearch(index, '-pump', OPTIONS, DNA)).toEqual([]);
+  });
+
+  it('gives each hit its last change in ms, from the microsecond action timestamp', () => {
+    const index = indexOf([doc(1, 'A', 'pump', {}, 1_700_000_000_123_456), doc(2, 'B', 'pump')]);
+    const hits = mossSearch(index, 'pump', OPTIONS, DNA);
+    expect(hits.map((h) => h.lastModified)).toEqual([1_700_000_000_123, undefined]);
+    expect('lastModified' in hits[1]).toBe(false);
+  });
+
+  it('sorts most recent first, documents without a time last, then cuts to the limit', () => {
+    const index = indexOf([
+      // Title matches rank first in the app's own search; time still wins.
+      doc(1, 'pump', 'pump', {}, 1_000_000),
+      doc(2, 'B', 'pump', {}, 3_000_000),
+      doc(3, 'C', 'pump'),
+      doc(4, 'D', 'pump', {}, 2_000_000),
+    ]);
+    const names = (limit: number) =>
+      mossSearch(index, 'pump', { limit, maxMatchesPerHit: 5 }, DNA).map((h) => h.assetInfo.name);
+    expect(names(10)).toEqual(['B', 'D', 'pump', 'C']);
+    expect(names(2)).toEqual(['B', 'D']);
+  });
+
+  it('keeps the app ranking between documents changed at the same time', () => {
+    const index = indexOf([doc(1, 'B', 'pump', {}, 5_000_000), doc(2, 'pump', 'pump', {}, 5_000_000)]);
+    const ranked = index.search('pump', { ...FILTERS_FOR_TEST }).hits.map((h) => h.doc.meta.title);
+    const hits = mossSearch(index, 'pump', OPTIONS, DNA);
+    expect(hits.map((h) => h.assetInfo.name)).toEqual(ranked);
+    expect(ranked[0]).toBe('pump');
   });
 
   it('does not render bodies when no matches are wanted', () => {
