@@ -29,6 +29,8 @@
  * tools (kando, emergence), which import the light theme unconditionally.
  */
 import '@shoelace-style/shoelace/dist/themes/light.css';
+// Applies under the `sl-theme-dark` class, which theme.ts sets when Moss is drawn dark.
+import '@shoelace-style/shoelace/dist/themes/dark.css';
 import { registerIconLibrary } from '@shoelace-style/shoelace/dist/utilities/icon-library.js';
 
 import '@shoelace-style/shoelace/dist/components/tree/tree.js';

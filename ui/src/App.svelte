@@ -9,6 +9,7 @@
     type DnaHash,
   } from '@holochain/client';
   import { WeaveClient, initializeHotReload, isWeaveContext, type WAL } from '@theweave/api';
+  import { applyHints } from './theme';
   import { FileStorageClient } from '@holochain-open-dev/file-storage';
   import { ArkClient, ROLE_NAME } from './ark-client';
   import { clientContext, storeContext, weaveContext } from './contexts';
@@ -141,6 +142,10 @@
           initializeHotReload,
           connectWeave: async () => {
             weaveClient = await WeaveClient.connect(appletServices);
+            // Ark follows the Moss theme, and each change of it, in every view.
+            const weave = weaveClient;
+            applyHints(document.documentElement, weave.getUiHints());
+            weave.onUiHintsChange((hints) => applyHints(document.documentElement, hints));
             if (weaveClient.renderInfo.type !== 'applet-view')
               throw new Error('Unsupported view');
             return weaveClient.renderInfo.appletClient;
@@ -833,7 +838,7 @@
     align-items: center;
     gap: 0.5rem;
     flex: none;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+    border-bottom: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.3));
     /* The search overlay lives inside this header and drops down over the
        split panel below. Without a stacking context here the panel — later in
        document order — paints on top of it, and the results become
@@ -872,7 +877,7 @@
     box-sizing: border-box;
   }
   .pane-start {
-    border-right: 1px solid rgba(128, 128, 128, 0.3);
+    border-right: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.3));
   }
   /* A column, so the sticky PaneHeader sits above an occupant that fills the
      rest of the pane. The occupants keep their own padding (all 1rem) — the
@@ -895,8 +900,8 @@
   .missing-note {
     margin: 0.5rem;
     padding: 0.5rem 0.75rem;
-    background: #fef3c7;
-    color: #92400e;
+    background: color-mix(in srgb, var(--sl-color-warning-600) 18%, transparent);
+    color: var(--sl-color-neutral-900, #92400e);
     border-radius: 4px;
     flex: none;
   }
@@ -906,8 +911,8 @@
   .structure-pending-note {
     margin: 0.5rem;
     padding: 0.5rem 0.75rem;
-    background: #dbeafe;
-    color: #1e3a8a;
+    background: var(--sl-color-primary-100, #dbeafe);
+    color: var(--sl-color-neutral-900, #1e3a8a);
     border-radius: 4px;
     flex: none;
   }
@@ -916,7 +921,7 @@
   .loading-note {
     margin: 0.5rem;
     padding: 0.4rem 0.75rem;
-    background: rgba(128, 128, 128, 0.12);
+    background: color-mix(in srgb, var(--sl-color-neutral-500) 12%, transparent);
     border-radius: 4px;
     font-size: 0.9em;
     opacity: 0.85;

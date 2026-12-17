@@ -1,11 +1,16 @@
 :root {
   font-family: system-ui, sans-serif;
-  /*
-   * Committed to light, not `light dark`. Shoelace's light theme is the only
-   * one loaded (see src/shoelace.ts), so letting the UA paint dark form
-   * controls over a light page would only ever mismatch.
-   */
+  /* Light unless Moss says dark. theme.ts sets the class and the theme colors. */
   color-scheme: light;
+}
+
+:root.sl-theme-dark {
+  color-scheme: dark;
+}
+
+/* Shoelace draws the text of a primary button in neutral-0, which a theme sets to its surface color. */
+sl-button[variant='primary']::part(base) {
+  color: var(--ark-text-on-accent, var(--sl-color-neutral-0, #fff));
 }
 
 body {
@@ -23,15 +28,38 @@ body {
    * the fix for both the see-through background and the fuzzy text.
    *
    * `--sl-color-neutral-0` rather than a literal: it is white in Shoelace's
-   * light theme, and is the token that would follow along on its own if the
-   * dark theme were ever loaded to match a Moss dark mode.
+   * light theme, near black in its dark one, and theme.ts sets it to the
+   * Moss theme's surface color.
    */
   background: var(--sl-color-neutral-0, #fff);
   color: var(--sl-color-neutral-900, #18181b);
 }
 
+/*
+ * Plain buttons and the file picker button in the theme's colors. `:where()`
+ * keeps this at zero specificity, so a component's own button styles win.
+ */
+:where(button),
+::file-selector-button {
+  background: var(--sl-color-neutral-50, #f9fafb);
+  color: var(--sl-color-neutral-900, #18181b);
+  border: 1px solid var(--sl-color-neutral-300, #d4d4d8);
+  border-radius: var(--sl-border-radius-medium, 4px);
+}
+
+:where(button):hover:not(:disabled),
+::file-selector-button:hover {
+  background: color-mix(in srgb, var(--sl-color-neutral-500) 15%, var(--sl-color-neutral-50, #f9fafb));
+}
+
+/* Native text fields in the input colors the theme sets, also at zero specificity. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select) {
+  background-color: var(--sl-input-background-color, #fff);
+  color: var(--sl-input-color, #18181b);
+}
+
 .error {
-  color: #b00020;
+  color: var(--sl-color-danger-600, #b00020);
   white-space: pre-wrap;
 }
 
