@@ -236,6 +236,6 @@
   .row { display: flex; gap: 0.5rem; align-items: baseline; }
   .size, .note { opacity: 0.6; font-size: 0.85em; }
   .preview { max-width: 100%; }
-  .preview pre { max-height: 16rem; overflow: auto; background: rgba(128, 128, 128, 0.1); padding: 0.5rem; }
+  .preview pre { max-height: 16rem; overflow: auto; background: color-mix(in srgb, var(--sl-color-neutral-500) 10%, transparent); padding: 0.5rem; }
   .preview img { max-width: 100%; max-height: 20rem; }
 </style>

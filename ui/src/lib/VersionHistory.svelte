@@ -42,10 +42,10 @@
 </section>
 
 <style>
-  .history { border-top: 1px solid rgba(128, 128, 128, 0.3); margin-top: 1rem; }
+  .history { border-top: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.3)); margin-top: 1rem; }
   ol { list-style: none; padding: 0; }
   button { background: none; border: none; cursor: pointer; text-align: left; }
-  .diff { white-space: pre-wrap; background: rgba(128, 128, 128, 0.08); padding: 0.5rem; }
-  .added { background: rgba(0, 160, 0, 0.2); }
-  .removed { background: rgba(200, 0, 0, 0.2); text-decoration: line-through; }
+  .diff { white-space: pre-wrap; background: color-mix(in srgb, var(--sl-color-neutral-500) 8%, transparent); padding: 0.5rem; }
+  .added { background: color-mix(in srgb, var(--sl-color-success-600) 20%, transparent); }
+  .removed { background: color-mix(in srgb, var(--sl-color-danger-600) 20%, transparent); text-decoration: line-through; }
 </style>

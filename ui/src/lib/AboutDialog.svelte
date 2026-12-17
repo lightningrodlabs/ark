@@ -242,7 +242,7 @@
     flex-wrap: wrap;
     margin-top: 1.25rem;
     padding-top: 0.6rem;
-    border-top: 1px solid rgba(128, 128, 128, 0.3);
+    border-top: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.3));
     font-size: 0.85rem;
     opacity: 0.8;
   }
@@ -279,7 +279,7 @@
     font-size: 0.9em;
   }
   .failed {
-    color: #b91c1c;
+    color: var(--sl-color-danger-600, #b91c1c);
     font-weight: bold;
   }
   .failed-list {

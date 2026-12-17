@@ -94,6 +94,6 @@
   }
   .date { opacity: 0.7; font-size: 0.9em; margin: 0 0 1rem; }
   .body :global(table) { border-collapse: collapse; }
-  .body :global(td), .body :global(th) { border: 1px solid rgba(128, 128, 128, 0.4); padding: 0.25rem 0.5rem; }
+  .body :global(td), .body :global(th) { border: 1px solid var(--sl-color-neutral-300, rgba(128, 128, 128, 0.4)); padding: 0.25rem 0.5rem; }
   .missing { padding: 1rem; opacity: 0.7; }
 </style>

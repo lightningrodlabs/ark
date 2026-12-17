@@ -111,14 +111,14 @@
     width: 100%;
     text-align: left;
     padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+    border-bottom: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.2));
     cursor: pointer;
   }
   .result:last-child {
     border-bottom: none;
   }
   .result.active {
-    background: rgba(120, 150, 220, 0.18);
+    background: color-mix(in srgb, var(--sl-color-primary-600) 18%, transparent);
   }
   .head {
     display: flex;
@@ -129,7 +129,7 @@
     font-weight: 600;
   }
   .result.near {
-    border-left: 3px solid rgba(200, 140, 40, 0.6);
+    border-left: 3px solid color-mix(in srgb, var(--sl-color-warning-600) 60%, transparent);
   }
   .near-badge {
     flex: none;
@@ -141,7 +141,7 @@
     letter-spacing: 0.04em;
     padding: 0.05rem 0.35rem;
     border-radius: 3px;
-    border: 1px solid rgba(200, 140, 40, 0.6);
+    border: 1px solid color-mix(in srgb, var(--sl-color-warning-600) 60%, transparent);
     color: inherit;
     opacity: 0.85;
   }
@@ -152,9 +152,9 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     opacity: 0.7;
-    background: rgba(200, 140, 40, 0.12);
-    border-top: 1px solid rgba(200, 140, 40, 0.5);
-    border-bottom: 1px solid rgba(200, 140, 40, 0.5);
+    background: color-mix(in srgb, var(--sl-color-warning-600) 12%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--sl-color-warning-600) 50%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--sl-color-warning-600) 50%, transparent);
   }
   .date {
     opacity: 0.6;
@@ -178,7 +178,7 @@
   }
   .title mark,
   .snippet mark {
-    background: rgba(250, 220, 90, 0.5);
+    background: color-mix(in srgb, var(--sl-color-warning-600) 35%, transparent);
     color: inherit;
     padding: 0 0.1em;
     border-radius: 2px;

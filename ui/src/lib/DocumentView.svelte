@@ -137,7 +137,7 @@
   article { padding: 1rem; max-width: 46rem; }
   .meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; opacity: 0.7; font-size: 0.9em; }
   .tag {
-    background: #e7e5e4;
+    background: var(--sl-color-neutral-100, #e7e5e4);
     border: none;
     border-radius: 0.75rem;
     padding: 0 0.5rem;
@@ -146,5 +146,5 @@
   }
   .actions { display: flex; gap: 0.5rem; margin: 0.5rem 0; }
   .body :global(table) { border-collapse: collapse; }
-  .body :global(td), .body :global(th) { border: 1px solid rgba(128,128,128,0.4); padding: 0.25rem 0.5rem; }
+  .body :global(td), .body :global(th) { border: 1px solid var(--sl-color-neutral-300, rgba(128,128,128,0.4)); padding: 0.25rem 0.5rem; }
 </style>

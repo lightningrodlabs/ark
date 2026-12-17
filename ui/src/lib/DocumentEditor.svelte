@@ -158,7 +158,7 @@
   .fields input:first-child { flex: 1; }
   .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; flex: 1; min-height: 20rem; }
   textarea { width: 100%; height: 100%; font-family: ui-monospace, monospace; }
-  .preview { overflow: auto; border: 1px solid rgba(128, 128, 128, 0.3); padding: 0.5rem; }
-  .error { color: #b00020; margin: 0; }
+  .preview { overflow: auto; border: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.3)); padding: 0.5rem; }
+  .error { color: var(--sl-color-danger-600, #b00020); margin: 0; }
   .folder-hint { margin: 0; opacity: 0.7; font-size: 0.9em; }
 </style>
