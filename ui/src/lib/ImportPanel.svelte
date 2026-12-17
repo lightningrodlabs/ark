@@ -479,11 +479,11 @@
   section > p:first-child { margin-top: 0; }
   .pickers { display: flex; flex-direction: column; gap: 0.5rem; }
   .pickers label, .default-folder { display: flex; flex-direction: column; gap: 0.15rem; }
-  .pickers span, .default-folder span { font-size: 0.85rem; color: #57534e; }
+  .pickers span, .default-folder span { font-size: 0.85rem; color: var(--sl-color-neutral-600, #57534e); }
   .default-folder { margin-bottom: 0.75rem; max-width: 24rem; }
   .ignore-empty { display: block; margin-bottom: 0.75rem; }
   .summary, .result, .failed-list { list-style: none; padding: 0; }
-  .failed { color: #b91c1c; font-weight: bold; }
-  .reading { color: #57534e; }
-  .warn { color: #92400e; }
+  .failed { color: var(--sl-color-danger-600, #b91c1c); font-weight: bold; }
+  .reading { color: var(--sl-color-neutral-600, #57534e); }
+  .warn { color: var(--sl-color-warning-600, #92400e); }
 </style>

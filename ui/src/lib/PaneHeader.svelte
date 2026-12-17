@@ -59,7 +59,7 @@
        show through, and a transparent background costs text its subpixel
        antialiasing inside Moss's iframe — see App.svelte's <main>. */
     background: var(--sl-color-neutral-0, #fff);
-    border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+    border-bottom: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.3));
   }
   h2 {
     margin: 0;
@@ -85,7 +85,7 @@
     cursor: pointer;
   }
   .pane-close:hover:not(:disabled) {
-    background: rgba(128, 128, 128, 0.18);
+    background: color-mix(in srgb, var(--sl-color-neutral-500) 18%, transparent);
   }
   .pane-close:disabled {
     opacity: 0.35;

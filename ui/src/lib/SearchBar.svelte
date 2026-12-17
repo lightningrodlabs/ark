@@ -738,7 +738,7 @@
   }
   .scope-offer {
     background: none;
-    border: 1px dashed rgba(128, 128, 128, 0.6);
+    border: 1px dashed var(--sl-color-neutral-400, rgba(128, 128, 128, 0.6));
     cursor: pointer;
   }
   .scope-chip {
@@ -746,7 +746,7 @@
     align-items: center;
     gap: 0.3rem;
     border: 1px solid currentColor;
-    background: rgba(120, 150, 220, 0.15);
+    background: color-mix(in srgb, var(--sl-color-primary-600) 15%, transparent);
   }
   /* The chip is a flex row, so the ellipsis has to go on the text itself —
      `overflow` on the chip alone would just clip the ✕ off the end. */
@@ -771,15 +771,15 @@
     margin: 0;
     padding: 0.5rem 0.75rem;
     font-size: 0.85em;
-    background: rgba(250, 220, 90, 0.18);
-    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+    background: color-mix(in srgb, var(--sl-color-warning-600) 18%, transparent);
+    border-bottom: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.25));
     flex: none;
   }
   .scope-empty {
     margin: 0;
     padding: 0.5rem 0.75rem;
     font-size: 0.85em;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+    border-bottom: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.25));
     flex: none;
   }
   .scope-empty button {
@@ -819,7 +819,7 @@
      */
     background-color: var(--sl-color-neutral-0, #fff);
     color: var(--sl-color-neutral-900, #18181b);
-    border: 1px solid rgba(128, 128, 128, 0.35);
+    border: 1px solid var(--sl-color-neutral-300, rgba(128, 128, 128, 0.35));
     border-radius: 6px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   }
@@ -830,7 +830,7 @@
     padding: 0.35rem 0.75rem;
     font-size: 0.8em;
     opacity: 0.7;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+    border-bottom: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.25));
     flex: none;
   }
   /* The one thing in the panel that scrolls — the list plus the "show more"
@@ -853,12 +853,12 @@
     background: none;
     color: inherit;
     border: none;
-    border-top: 1px solid rgba(128, 128, 128, 0.25);
+    border-top: 1px solid var(--sl-color-neutral-200, rgba(128, 128, 128, 0.25));
     cursor: pointer;
   }
   .show-more:hover,
   .show-more:focus-visible {
-    background: rgba(120, 150, 220, 0.18);
+    background: color-mix(in srgb, var(--sl-color-primary-600) 18%, transparent);
   }
   .count {
     opacity: 0.7;
@@ -873,7 +873,7 @@
     font: inherit;
     font-size: 0.9em;
     padding: 0.25rem 0.6rem;
-    border: 1px solid rgba(128, 128, 128, 0.5);
+    border: 1px solid var(--sl-color-neutral-400, rgba(128, 128, 128, 0.5));
     border-radius: 4px;
     background: none;
     color: inherit;
@@ -883,7 +883,7 @@
      so the open state reads as "click me again to close" rather than as a
      colour someone chose. */
   .filters-toggle.open {
-    background: rgba(120, 150, 220, 0.28);
+    background: color-mix(in srgb, var(--sl-color-primary-600) 28%, transparent);
     border-color: currentColor;
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
   }
@@ -941,7 +941,7 @@
   }
   .tag-toggle {
     background: none;
-    border: 1px solid rgba(128, 128, 128, 0.4);
+    border: 1px solid var(--sl-color-neutral-300, rgba(128, 128, 128, 0.4));
     border-radius: 0.75rem;
     padding: 0.05rem 0.5rem;
     cursor: pointer;
@@ -949,7 +949,7 @@
   }
   .tag-toggle.selected {
     border-color: currentColor;
-    background: rgba(128, 128, 128, 0.2);
+    background: color-mix(in srgb, var(--sl-color-neutral-500) 20%, transparent);
   }
   .tag-count {
     opacity: 0.6;
@@ -985,6 +985,6 @@
   .author-toggles button.selected,
   .anyone.selected {
     border-color: currentColor;
-    background: rgba(128, 128, 128, 0.15);
+    background: color-mix(in srgb, var(--sl-color-neutral-500) 15%, transparent);
   }
 </style>
