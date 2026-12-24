@@ -37,6 +37,7 @@
     "@tsconfig/svelte": "^5.0.0",
     "@types/diff": "^5.2.0",
     "@types/js-yaml": "^4.0.9",
+    "@types/node": "^24.19.5",
     "@types/turndown": "^5.0.4",
     "@types/uuid": "^10.0.0",
     "bestzip": "^2.2.0",
